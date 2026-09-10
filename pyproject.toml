@@ -1,0 +1,21 @@
+[project]
+name = "crucible-cast"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "h5py>=3.14.0",
+    "matplotlib>=3.9.4",
+    "numpy>=2.0.2",
+    "paho-mqtt>=2.1.0",
+    "pyqt6>=6.10.2",
+    "python-dotenv>=1.2.1",
+    "qtconsole>=5.7.2",
+    "qtpy>=2.4.3",
+    "scipy>=1.13.1",
+    "scopefoundry",
+]
+
+[tool.uv.sources]
+scopefoundry = { git = "https://github.com/ScopeFoundry/ScopeFoundry.git", rev = "dev230" }

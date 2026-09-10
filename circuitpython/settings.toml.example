@@ -1,0 +1,20 @@
+# Copy to settings.toml on the CIRCUITPY drive and fill in the values.
+# CircuitPython loads this file into os.environ at boot.
+
+WIFI_SSID     = "your-wifi-ssid"
+WIFI_PASSWORD = "your-wifi-password"
+
+MQTT_BROKER   = "192.0.2.10"
+MQTT_PORT     = 1883
+MQTT_USER     = ""
+MQTT_PASS     = ""
+MQTT_TLS      = "false"
+
+# Optional. If omitted the publisher path is auto-derived as
+# "mf/env/bme688-<mac-suffix>".
+CAST_PUB       = "mf/env/bme688-b67"
+CAST_LOCATION  = "building 67, room 210"
+
+SAMPLE_PERIOD_S   = 5.0
+SNAP_INTERVAL_S   = 60
+BME_I2C_ADDRESS   = 0x77

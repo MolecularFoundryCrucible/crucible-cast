@@ -1,0 +1,104 @@
+# ==============================================================================
+# Docker Compose Deployment for Crucible CAST Telemetry Ingestion
+# Spec Reference: crucible-cast-spec.md (§5, §13, §15.2)
+# ==============================================================================
+
+version: "3.8"
+
+services:
+  # ----------------------------------------------------------------------------
+  # TimescaleDB 2.x on PostgreSQL 16
+  # Stores §13 lq_events hypertable with native columnar compression
+  # ----------------------------------------------------------------------------
+  timescaledb:
+    image: timescale/timescaledb:latest-pg16
+    container_name: crucible_timescaledb
+    restart: unless-stopped
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    environment:
+      POSTGRES_DB: ${DB_NAME:-crucible_cast}
+      POSTGRES_USER: ${DB_USER:-telegraf}
+      POSTGRES_PASSWORD: ${DB_PASS:-crucible_secret_pass}
+    volumes:
+      - timescaledb_data:/var/lib/postgresql/data
+      - ./init_db.sql:/docker-entrypoint-initdb.d/01_init_db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-telegraf} -d $${POSTGRES_DB:-crucible_cast}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - cast_net
+
+  # ----------------------------------------------------------------------------
+  # Telegraf Ingester
+  # Subscribes to CAST/E/# and executes 100% declarative json_v2 batch ingestion
+  # ----------------------------------------------------------------------------
+  telegraf:
+    image: telegraf:latest
+    container_name: crucible_telegraf
+    restart: unless-stopped
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+    environment:
+      DB_HOST: timescaledb
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-crucible_cast}
+      DB_USER: ${DB_USER:-telegraf}
+      DB_PASS: ${DB_PASS:-crucible_secret_pass}
+      MQTT_URL: ${MQTT_URL:-tcp://host.docker.internal:1883}
+      MQTT_CLIENT_ID: ${MQTT_CLIENT_ID:-telegraf-crucible-cast}
+      MQTT_USER: ${MQTT_USER:-}
+      MQTT_PASS: ${MQTT_PASS:-}
+    volumes:
+      - ./telegraf.conf:/etc/telegraf/telegraf.conf:ro
+    # Allows Telegraf to reach an MQTT broker running on the VM host via host.docker.internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - cast_net
+
+  # ----------------------------------------------------------------------------
+  # Optional: Local Mosquitto MQTT Broker
+  # Activate with: docker compose --profile with-broker up -d
+  # ----------------------------------------------------------------------------
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: crucible_mosquitto
+    restart: unless-stopped
+    profiles: ["with-broker"]
+    ports:
+      - "1883:1883"
+    command: mosquitto -c /mosquitto-no-auth.conf
+    networks:
+      - cast_net
+
+  # ----------------------------------------------------------------------------
+  # Optional: Grafana Dashboard for TimescaleDB
+  # Activate with: docker compose --profile with-grafana up -d
+  # ----------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana-oss:latest
+    container_name: crucible_grafana
+    restart: unless-stopped
+    profiles: ["with-grafana"]
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASS:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - cast_net
+
+volumes:
+  timescaledb_data:
+  grafana_data:
+
+networks:
+  cast_net:
+    driver: bridge

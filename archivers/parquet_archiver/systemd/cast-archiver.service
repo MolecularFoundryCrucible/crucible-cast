@@ -1,0 +1,19 @@
+[Unit]
+Description=Crucible CAST Parquet Archiver Daemon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cast
+Group=cast
+WorkingDirectory=/opt/cast-archiver
+Environment=HOME=/opt/cast-archiver
+ExecStart=/bin/bash -c 'if [ -f /opt/cast-archiver/scripts/cloud-env.sh ]; then source /opt/cast-archiver/scripts/cloud-env.sh; elif [ -f /opt/cast-archiver/cloud-env.sh ]; then source /opt/cast-archiver/cloud-env.sh; elif [ -f /opt/cast-archiver/.env ]; then set -a && source /opt/cast-archiver/.env && set +a; fi && exec /usr/local/bin/uv run --project /opt/cast-archiver cast_parquet_archiver.py run'
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

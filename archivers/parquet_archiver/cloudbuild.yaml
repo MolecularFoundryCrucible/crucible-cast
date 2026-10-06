@@ -1,0 +1,22 @@
+steps:
+  # Deploy deploy/parquet_archiver directory to the Compute Engine VM and restart systemd
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk:stable'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        echo "Syncing deploy/parquet_archiver directory to VM: ${_INSTANCE_NAME}..."
+        SRC_DIR="deploy/parquet_archiver"
+        [ ! -d "$SRC_DIR" ] && SRC_DIR="."
+
+        gcloud compute scp --recurse "$SRC_DIR" "${_INSTANCE_NAME}:/tmp/cast-archiver-upload" \
+          --zone="${_ZONE}"
+
+        echo "Running install/update script on VM..."
+        gcloud compute ssh "${_INSTANCE_NAME}" \
+          --zone="${_ZONE}" \
+          --command="sudo bash /tmp/cast-archiver-upload/scripts/config-cast-archiver-service.sh 2>/dev/null || sudo bash /tmp/cast-archiver-upload/*/scripts/config-cast-archiver-service.sh"
+
+substitutions:
+  _INSTANCE_NAME: 'cast-parquet-archiver-vm'
+  _ZONE: 'us-central1-a'

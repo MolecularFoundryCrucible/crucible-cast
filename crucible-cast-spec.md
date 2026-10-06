@@ -725,69 +725,69 @@ The registry is the point at which §3.4 is enforced. A publisher's startup vali
 
 ## 13. Storage schema (informative)
 
-The following schema is recommended and is not normative. It reflects the payload structure directly.
+The following schema is recommended and is not normative. It reflects the payload structure directly, using column names that match the JSON wire format (§4.3, §5) 1:1 with the single exception of `null` (renamed to `is_null` to avoid the SQL reserved keyword).
 
 ```sql
 CREATE TABLE lq_events (
-  time        TIMESTAMPTZ NOT NULL,
-  lq_path     TEXT NOT NULL,          -- full quantity path (§3.5)
-  v_double    DOUBLE PRECISION,
-  v_int       BIGINT,
-  v_bool      BOOLEAN,
-  v_text      TEXT,
-  is_null     BOOLEAN NOT NULL DEFAULT FALSE,
-  is_snapshot BOOLEAN NOT NULL DEFAULT FALSE,
-  seq         BIGINT,
-  sid         BIGINT,
-  tsrc        SMALLINT NOT NULL,
-  run_id      TEXT,
+  time        TIMESTAMPTZ NOT NULL,   -- observation timestamp t (§4.2, §5.5)
+  path        TEXT NOT NULL,          -- full quantity path (§3.5)
+  v           DOUBLE PRECISION,       -- numeric value (§4.3, §4.4)
+  vb          BOOLEAN,                -- boolean value (§4.3)
+  vs          TEXT,                   -- UTF-8 string value (§4.3)
+  vd          TEXT,                   -- base64-encoded binary value (§4.3)
+  is_null     BOOLEAN NOT NULL DEFAULT FALSE, -- true if quantity has no current value (renamed from 'null')
+  snap        BOOLEAN NOT NULL DEFAULT FALSE, -- true if batch is a full snapshot (§5.8)
+  seq         BIGINT,                 -- monotonic batch sequence counter (§5.6)
+  sid         BIGINT,                 -- atomic sample identifier (§5.9)
+  tsrc        SMALLINT NOT NULL,      -- clock provenance code (§5.7, see tsrc_types)
+  run_id      TEXT,                   -- optional experimental run id (§10.3)
   ingest_time TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 SELECT create_hypertable('lq_events', 'time');
-CREATE INDEX ON lq_events (lq_path, time DESC);
+CREATE INDEX ON lq_events (path, time DESC);
 -- text_pattern_ops enables efficient prefix scans on the hierarchy,
--- e.g. `WHERE lq_path LIKE 'mf/inorganic/spinbot/sf/%'`. If the
--- deployment prefers `ltree`, cast lq_path to ltree in a generated
+-- e.g. `WHERE path LIKE 'mf/inorganic/spinbot/sf/%'`. If the
+-- deployment prefers `ltree`, cast path to ltree in a generated
 -- column and index that instead.
-CREATE INDEX ON lq_events (lq_path text_pattern_ops, time DESC);
+CREATE INDEX ON lq_events (path text_pattern_ops, time DESC);
 
 ALTER TABLE lq_events SET (
   timescaledb.compress,
-  timescaledb.compress_segmentby = 'lq_path',
+  timescaledb.compress_segmentby = 'path',
   timescaledb.compress_orderby   = 'time DESC'
 );
 ```
 
-No `pub_path` or `dev_path` column is stored, because §3.5 makes both derivable from `lq_path` via prefix match against the registry (§12). A materialised view or generated column may cache the join if a workload requires it, but the ground truth is the single `lq_path`.
+No `pub_path` or `dev_path` column is stored, because §3.5 makes both derivable from `path` via prefix match against the registry (§12). A materialised view or generated column may cache the join if a workload requires it, but the ground truth is the single `path`.
 
 Three query patterns follow directly. Reconstructing a quantity on a regular grid uses last-observation-carried-forward:
 
 ```sql
 SELECT time_bucket_gapfill('1 s', time) AS t,
-       locf(last(v_double, time)) AS value
+       locf(last(v, time)) AS value
 FROM lq_events
-WHERE lq_path = $1 AND time BETWEEN $2 AND $3
+WHERE path = $1 AND time BETWEEN $2 AND $3
 GROUP BY t ORDER BY t;
 ```
 
-Reconstructing full publisher state at an instant is bounded by the snapshot interval. A publisher's quantities are those whose `lq_path` starts with the publisher path:
+Reconstructing full publisher state at an instant is bounded by the snapshot interval. A publisher's quantities are those whose `path` starts with the publisher path:
 
 ```sql
-SELECT DISTINCT ON (lq_path) lq_path, time, v_double, v_int, v_bool, v_text
+SELECT DISTINCT ON (path) path, time, v, vb, vs, vd, is_null
 FROM lq_events
-WHERE lq_path LIKE $1 || '/%' AND time <= $2 AND time > $2 - INTERVAL '2 minutes'
-ORDER BY lq_path, time DESC;
+WHERE path LIKE $1 || '/%' AND time <= $2 AND time > $2 - INTERVAL '2 minutes'
+ORDER BY path, time DESC;
 ```
 
 Recovering an atomic multi-channel sample is an exact-equality grouping on `sid`, not a tolerance join. Selection by device is by prefix match on the device path:
 
 ```sql
 SELECT time, sid,
-       max(v_double) FILTER (WHERE lq_path LIKE '%/temp_c')       AS temp_c,
-       max(v_double) FILTER (WHERE lq_path LIKE '%/humidity_pct') AS humidity_pct
+       max(v) FILTER (WHERE path LIKE '%/temp_c')       AS temp_c,
+       max(v) FILTER (WHERE path LIKE '%/humidity_pct') AS humidity_pct
 FROM lq_events
-WHERE lq_path LIKE $1 || '/%' AND time BETWEEN $2 AND $3
+WHERE path LIKE $1 || '/%' AND time BETWEEN $2 AND $3
 GROUP BY time, sid;
 ```
 
@@ -911,7 +911,7 @@ MQTT 5 is RECOMMENDED where all clients support it, principally for message expi
 
 A conforming publisher MUST implement §3 (topic construction and validation), §4 (payload conventions), §5 (`E`), §7 (`M`), §9.1 (`P`), §9.2 (`STATUS`), §14.1 (`_pub` self-monitoring), and §14.2 (`_dev` liveness for every declared device). It SHOULD implement §6 (`V`) and §8 (`D`).
 
-A conforming ingester MUST implement §15.2 and MUST preserve `seq`, `sid`, `tsrc`, and `is_snapshot`.
+A conforming ingester MUST implement §15.2 and MUST preserve `seq`, `sid`, `tsrc`, and `snap`.
 
 A conforming archiver MUST implement §15.1.
 

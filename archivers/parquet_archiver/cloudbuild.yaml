@@ -9,11 +9,11 @@ steps:
         SRC_DIR="deploy/parquet_archiver"
         [ ! -d "$SRC_DIR" ] && SRC_DIR="."
 
-        gcloud compute scp --recurse "$SRC_DIR" "${_INSTANCE_NAME}:/tmp/cast-archiver-upload" \
+        gcloud compute scp --tunnel-through-iap --recurse "$SRC_DIR" "${_INSTANCE_NAME}:/tmp/cast-archiver-upload" \
           --zone="${_ZONE}"
 
         echo "Running install/update script on VM..."
-        gcloud compute ssh "${_INSTANCE_NAME}" \
+        gcloud compute ssh --tunnel-through-iap "${_INSTANCE_NAME}" \
           --zone="${_ZONE}" \
           --command="sudo bash /tmp/cast-archiver-upload/scripts/config-cast-archiver-service.sh 2>/dev/null || sudo bash /tmp/cast-archiver-upload/*/scripts/config-cast-archiver-service.sh"
 

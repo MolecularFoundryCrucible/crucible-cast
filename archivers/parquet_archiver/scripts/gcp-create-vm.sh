@@ -107,7 +107,7 @@ fi
 echo "--> Waiting for SSH to become ready on '${INSTANCE_NAME}'..."
 SSH_READY=false
 for i in {1..30}; do
-  if gcloud compute ssh "${INSTANCE_NAME}" \
+  if gcloud compute ssh --tunnel-through-iap "${INSTANCE_NAME}" \
     --project="${PROJECT_ID}" \
     --zone="${ZONE}" \
     --command="true" >/dev/null 2>&1; then
@@ -125,12 +125,12 @@ if [ "${SSH_READY}" = false ]; then
 fi
 
 echo "--> Syncing application directory directly to VM via scp --recurse..."
-gcloud compute scp --recurse "${APP_DIR}" "${INSTANCE_NAME}:/tmp/cast-archiver-upload" \
+gcloud compute scp --tunnel-through-iap --recurse "${APP_DIR}" "${INSTANCE_NAME}:/tmp/cast-archiver-upload" \
   --project="${PROJECT_ID}" \
   --zone="${ZONE}"
 
 echo "--> Promoting files, configuring service, and starting daemons..."
-gcloud compute ssh "${INSTANCE_NAME}" \
+gcloud compute ssh --tunnel-through-iap "${INSTANCE_NAME}" \
   --project="${PROJECT_ID}" \
   --zone="${ZONE}" \
   --command="sudo bash /tmp/cast-archiver-upload/scripts/config-cast-archiver-service.sh 2>/dev/null || sudo bash /tmp/cast-archiver-upload/*/scripts/config-cast-archiver-service.sh"
@@ -139,10 +139,10 @@ echo "=========================================================="
 echo "Deployment successful!"
 echo ""
 echo "To view live streaming logs from systemd journal:"
-echo "  gcloud compute ssh ${INSTANCE_NAME} --zone=${ZONE} --command 'journalctl -u cast-archiver -f'"
+echo "  gcloud compute ssh --tunnel-through-iap ${INSTANCE_NAME} --zone=${ZONE} --command 'journalctl -u cast-archiver -f'"
 echo ""
 echo "To check daily compactor timer status:"
-echo "  gcloud compute ssh ${INSTANCE_NAME} --zone=${ZONE} --command 'systemctl list-timers cast-compactor.timer'"
+echo "  gcloud compute ssh --tunnel-through-iap ${INSTANCE_NAME} --zone=${ZONE} --command 'systemctl list-timers cast-compactor.timer'"
 echo ""
 echo "To update code in the future (takes ~3 seconds):"
 echo "  ./deploy/parquet_archiver/scripts/push-to-gcp-vm.sh"

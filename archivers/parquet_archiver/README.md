@@ -149,7 +149,7 @@ Whenever you make changes to `cast_parquet_archiver.py`, `pyproject.toml`, syste
 ```bash
 ./deploy/parquet_archiver/scripts/push-to-gcp-vm.sh
 ```
-It uses `gcloud compute scp --recurse` to sync the directory, executes `config-cast-archiver-service.sh` on the VM to reload systemd and sync `uv`, and restarts the services immediately.
+It uses `gcloud compute scp --tunnel-through-iap --recurse` to sync the directory (SSH and scp go through Identity-Aware Proxy, since port 22 is not open to the internet; this needs `roles/iap.tunnelResourceAccessor` on the project), executes `config-cast-archiver-service.sh` on the VM to reload systemd and sync `uv`, and restarts the services immediately.
 
 #### Step 4: CI/CD via Cloud Build (Optional)
 [`cloudbuild.yaml`](file:///Users/esbarnard/Dropbox/MolecularFoundry/crucible-cast/deploy/parquet_archiver/cloudbuild.yaml) can also be triggered automatically on `git push` to sync the directory and restart systemd:
@@ -160,19 +160,19 @@ gcloud builds submit --config deploy/parquet_archiver/cloudbuild.yaml .
 #### Managing and Monitoring the Services:
 ```bash
 # View live streaming daemon logs:
-gcloud compute ssh cast-parquet-archiver-vm --zone=us-central1-a \
+gcloud compute ssh --tunnel-through-iap cast-parquet-archiver-vm --zone=us-central1-a \
   --command 'journalctl -u cast-archiver -f'
 
 # Check daemon service status:
-gcloud compute ssh cast-parquet-archiver-vm --zone=us-central1-a \
+gcloud compute ssh --tunnel-through-iap cast-parquet-archiver-vm --zone=us-central1-a \
   --command 'systemctl status cast-archiver'
 
 # Inspect the daily compactor timer:
-gcloud compute ssh cast-parquet-archiver-vm --zone=us-central1-a \
+gcloud compute ssh --tunnel-through-iap cast-parquet-archiver-vm --zone=us-central1-a \
   --command 'systemctl list-timers cast-compactor.timer'
 
 # Trigger compaction manually on the VM:
-gcloud compute ssh cast-parquet-archiver-vm --zone=us-central1-a \
+gcloud compute ssh --tunnel-through-iap cast-parquet-archiver-vm --zone=us-central1-a \
   --command 'sudo systemctl start cast-compactor.service && journalctl -u cast-compactor -n 50 --no-pager'
 ```
 
@@ -395,10 +395,10 @@ everything's installed!
 Deployment successful!
 
 To view live streaming logs from systemd journal:
-  gcloud compute ssh cast-parquet-archiver-vm --zone=us-central1-a --command 'journalctl -u cast-archiver -f'
+  gcloud compute ssh --tunnel-through-iap cast-parquet-archiver-vm --zone=us-central1-a --command 'journalctl -u cast-archiver -f'
 
 To check daily compactor timer status:
-  gcloud compute ssh cast-parquet-archiver-vm --zone=us-central1-a --command 'systemctl list-timers cast-compactor.timer'
+  gcloud compute ssh --tunnel-through-iap cast-parquet-archiver-vm --zone=us-central1-a --command 'systemctl list-timers cast-compactor.timer'
 
 To update code in the future (takes ~3 seconds):
   ./deploy/parquet_archiver/scripts/push-to-gcp-vm.sh
